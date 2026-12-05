@@ -45,8 +45,9 @@ open "macos/build/Credits Launcher.app"
 [vars]
 exact_rev = "30f725e5"
 # John's Apple Developer team (paid program; profiles last 1 year). Rerun
-# mobile:phone to renew when expired.
+# mobile:phone to renew when expired, or use mobile:testflight for OTA updates.
 ios_team = "96RT8K7VDR"
+ios_version = "1.0.0"
 
 [tasks."mobile:setup"]
 description = "Clone Exact into mobile/.exact-sdk and install its toolchains (Xcode 27.1+ for iOS)"
@@ -86,6 +87,19 @@ dir = "mobile"
 tools = { bun = "1.4.2", rust = "1.99.1" }
 env = { EXACT = "{{config_root}}/mobile/.exact-sdk", EXACT_FEEDBACK = "0", DEVELOPMENT_TEAM = "{{vars.ios_team}}" }
 run = "bun tools/phone.ts"
+
+[tasks."mobile:testflight"]
+description = "Auto-bump CFBundleVersion, archive the Exact iOS build, and upload to Internal TestFlight via xcodebuild -exportArchive"
+dir = "mobile"
+tools = { bun = "1.4.2", rust = "1.99.1" }
+env = { EXACT = "{{config_root}}/mobile/.exact-sdk", EXACT_FEEDBACK = "0", DEVELOPMENT_TEAM = "{{vars.ios_team}}", EXACT_VERSION = "{{vars.ios_version}}", EXACT_NON_EXEMPT_ENCRYPTION = "false" }
+run = "bun tools/testflight.ts"
+
+[tasks."mobile:testflight:schedule"]
+description = "Install the macOS LaunchAgent that re-uploads to Internal TestFlight every 60 days"
+dir = "mobile"
+tools = { bun = "1.4.2" }
+run = "bun tools/testflight.ts --install-agent"
 
 [tasks."mobile:verify"]
 description = "Run Exact's checks on the app: tests, layout, accessibility, relaunch"
