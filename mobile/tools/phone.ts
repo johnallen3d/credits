@@ -1,6 +1,6 @@
-// Renews an expired free-team iOS provisioning profile if needed, builds and
-// installs the Exact app onto the connected iPhone, attempts to launch it, and
-// prints the iOS trust steps when done.
+// Renews an expired iOS provisioning profile if needed, builds and installs the
+// Exact app onto the connected iPhone, attempts to launch it, and prints the
+// iOS trust steps when done.
 //   bun tools/phone.ts [--refresh] [--phone <udid|name>]
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -56,7 +56,9 @@ function findPhone(pick?: string): Device {
       .map((d: any) => ({
         name: d.deviceProperties?.name ?? d.hardwareProperties?.udid,
         udid: d.hardwareProperties?.udid,
-        reachable: d.connectionProperties?.tunnelState === 'connected',
+        reachable:
+          d.connectionProperties?.pairingState === 'paired' &&
+          d.connectionProperties?.tunnelState !== 'unavailable',
       }))
       .filter((d: Device) => Boolean(d.udid));
 
@@ -72,7 +74,7 @@ function findPhone(pick?: string): Device {
       );
     }
     if (!matched.reachable) {
-      throw new Error(`${matched.name} (${matched.udid}) is not connected: plug it in over USB and unlock it.`);
+      throw new Error(`${matched.name} (${matched.udid}) is not reachable: connect it over USB or Wi-Fi and unlock it.`);
     }
     return matched;
   } finally {
@@ -299,7 +301,7 @@ function printTrustInstructions(profile?: Profile) {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-    console.log(`Provisioning profile valid until ${expiresLocal} (free-team installs expire after 7 days; rerun \`mise run mobile:phone\` to renew).`);
+    console.log(`Provisioning profile valid until ${expiresLocal} (rerun \`mise run mobile:phone\` to renew when expired).`);
     console.log('');
   }
   console.log('If iOS shows "Untrusted Developer", approve it once on your iPhone:');
