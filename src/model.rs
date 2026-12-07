@@ -449,6 +449,28 @@ pub struct MovieWatched {
     pub apple_tv: bool,
 }
 
+/// How much of a title is marked watched, for the indicator on title rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WatchProgress {
+    /// A movie, or a TV show marked watched as a whole.
+    Watched,
+    /// A TV show with some seasons or episodes marked, but not the whole show.
+    Partial,
+}
+
+impl WatchProgress {
+    pub fn is_partial(&self) -> bool {
+        *self == WatchProgress::Partial
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            WatchProgress::Watched => "Watched",
+            WatchProgress::Partial => "Partially watched",
+        }
+    }
+}
+
 /// What a watched mark applies to, within one TV show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WatchTarget {

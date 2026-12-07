@@ -81,6 +81,7 @@ header.site .site-nav a[aria-current="page"] { color: var(--fg); box-shadow: ins
 .overview { margin: 0; }
 .result.with-actions { position: relative; }
 .result.with-actions a { padding-right: 5.5rem; }
+.result.with-actions:has(.watched-indicator) a { padding-right: 7.5rem; }
 .result .title-actions { position: absolute; top: .75rem; right: .75rem; }
 .result .overview { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .year { color: var(--muted); font-weight: 400; }
@@ -264,10 +265,16 @@ a.provider:hover, a.provider:focus-visible { border-color: var(--accent); }
 .favorite-error:not([hidden]) { display: block; max-width: 15rem; color: var(--error-fg); font-size: .85rem; margin-top: .25rem; }
 .filmography .favorite-toggle button { border-color: transparent; background: none; }
 .filmography.with-toggle li { grid-template-columns: 3.5rem 46px 1fr auto; }
+/* Title rows: bookmark and heart stay on the right edge, a watched eye before them. */
+.filmography .title-actions, .result .title-actions { flex-wrap: nowrap; justify-content: flex-end; }
+.watched-indicator { display: inline-flex; padding: calc(.3rem + 1px); color: var(--person); }
+.watched-indicator .eye { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.watched-indicator:not(.partial) .eye circle { fill: currentColor; }
+.watched-indicator.partial { color: color-mix(in srgb, var(--person) 55%, var(--muted)); }
 .filmography .watchlist-toggle button { border-color: transparent; background: none; }
 .filmography li.empty-row { display: block; padding: .75rem 0; }
 /* Person page: title over kind and role, then a column of score rings. */
-.filmography.columns li { grid-template-columns: 3.5rem 46px 1fr 3.5rem auto; }
+.filmography.columns li { grid-template-columns: 3.5rem 46px 1fr 3.5rem minmax(6.5rem, auto); }
 .credit-title .credit-role { display: block; margin-top: .15rem; font-size: .9rem; }
 .credit-role .badge { margin-left: 0; margin-right: .15rem; font-size: .7rem; }
 .filmography.columns .credit-rating { margin-left: 0; display: flex; justify-content: center; }

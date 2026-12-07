@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_watchlist.html" as watchlist %}
 {% import "_favorite.html" as favorite %}
+{% import "_watch.html" as watch %}
 {% block title %}{{ p.name }} · credits{% endblock %}
 {% block content %}
 {% let metadata = p.metadata %}{% include "_stale.html" %}
@@ -51,6 +52,7 @@
   <section class="section" aria-labelledby="filmography-heading">
     <h2 id="filmography-heading">Filmography</h2>
     {% if favorited.is_none() %}<p class="muted" role="status">Favorites couldn't be read. Please reload to try again.</p>{% endif %}
+    {% if watched.is_none() %}<p class="muted" role="status">Watched marks couldn't be read. Please reload to try again.</p>{% endif %}
     {% if p.filmography.is_empty() %}
     <p class="muted">TMDB has no credits listed for this person.</p>
     {% else %}

@@ -14,3 +14,12 @@
   </button>
 </form>
 {% endmacro %}
+
+{#- A read-only mark beside a title row's toggles: an open eye, solid when
+    `progress` is watched and muted when partially watched; nothing when
+    unwatched. -#}
+{% macro indicator(progress) %}
+{%- if let Some(p) = progress %}
+<span class="watched-indicator{% if p.is_partial() %} partial{% endif %}" role="img" aria-label="{{ p.label() }}" title="{{ p.label() }}"><svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+{%- endif %}
+{% endmacro %}

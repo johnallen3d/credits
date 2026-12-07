@@ -5706,3 +5706,87 @@ async fn concurrent_uncached_person_requests_deduplicate_tmdb_fetch() {
         "concurrent misses for the same person key should share one TMDB fetch"
     );
 }
+
+/// The `title-actions` of the row whose watchlist toggle is `toggle_id`.
+fn title_actions<'a>(body: &'a str, toggle_id: &str) -> &'a str {
+    let toggle = body
+        .find(&format!(r#"id="{toggle_id}""#))
+        .unwrap_or_else(|| panic!("no {toggle_id} in {body}"));
+    let start = body[..toggle]
+        .rfind(r#"<div class="title-actions">"#)
+        .unwrap();
+    &body[start..toggle]
+}
+
+#[tokio::test]
+async fn title_rows_mark_watched_and_partially_watched_titles() {
+    let database = temp_database("watched-indicator");
+    let ttl = Duration::from_secs(3600);
+    let t = build_with_database(TOKEN, Some(OMDB_KEY), ttl, ttl, &database).await;
+    post_form(t.app(), "/movie/603/watched", "watched=true").await;
+    post_form(t.app(), "/tv/1396/watched", "watched=true").await;
+    for title in ["/movie/603", "/tv/1396", "/tv/59941"] {
+        post_form(t.app(), &format!("{title}/favorite"), "listed=true").await;
+    }
+    let pool = credits::cache::ProviderCache::open(&database)
+        .await
+        .unwrap()
+        .pool();
+    sqlx::query(
+        "INSERT INTO watched_episodes (tv_id, season, episode, watched_at, source)
+         VALUES (59941, 1, 1, 0, 'apple_tv')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let watched =
+        r#"<span class="watched-indicator" role="img" aria-label="Watched" title="Watched">"#;
+    let partial = r#"<span class="watched-indicator partial" role="img" aria-label="Partially watched" title="Partially watched">"#;
+    for uri in ["/person/6384", "/favorites"] {
+        let (status, _, body) = get_page(t.app(), uri, false).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            title_actions(&body, "watchlist-movie-603").contains(watched),
+            "{uri}"
+        );
+        assert!(
+            title_actions(&body, "watchlist-tv-1396").contains(watched),
+            "{uri}"
+        );
+        assert!(
+            title_actions(&body, "watchlist-tv-59941").contains(partial),
+            "{uri}"
+        );
+        assert!(!body.contains("Watched marks couldn't be read"));
+    }
+    // A rating sort swaps the whole list in with its indicators.
+    let (_, _, body) = get_page(t.app(), "/person/6384/ratings?sort=rating", true).await;
+    assert!(title_actions(&body, "watchlist-tv-59941").contains(partial));
+    let (_, _, body) = get_page(t.app(), "/?q=matrix", false).await;
+    assert!(title_actions(&body, "watchlist-movie-603").contains(watched));
+
+    // Unwatched rows show no mark.
+    post_form(t.app(), "/movie/603/watched", "watched=false").await;
+    let (_, _, body) = get_page(t.app(), "/?q=matrix", false).await;
+    assert!(!title_actions(&body, "watchlist-movie-603").contains("watched-indicator"));
+    let (_, _, body) = get_page(t.app(), "/watchlist", false).await;
+    assert!(!body.contains("watched-indicator"));
+
+    // Unreadable marks say so instead of passing titles off as unwatched.
+    sqlx::query("ALTER TABLE watched_shows RENAME TO watched_shows_unavailable")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for uri in ["/person/6384", "/favorites", "/watchlist", "/?q=matrix"] {
+        let (status, _, body) = get_page(t.app(), uri, false).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            body.contains("Watched marks couldn't be read. Please reload to try again."),
+            "{uri}: {body}"
+        );
+        assert!(!body.contains("watched-indicator"), "{uri}");
+    }
+    drop(t);
+    let _ = std::fs::remove_file(&database);
+}

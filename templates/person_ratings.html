@@ -1,6 +1,7 @@
 {# A person page's ratings, swapped out of band into the page that asked for them: the notes, then each rated row's ring, or the whole list when sorted by rating. -#}
 {% import "_watchlist.html" as watchlist %}
 {% import "_favorite.html" as favorite %}
+{% import "_watch.html" as watch %}
 <div class="rating-notes" id="rating-notes" hx-swap-oob="true">{% include "_person_rating_notes.html" %}</div>
 {% if let Some(g) = self.shown() %}
 {% if p.sort.is_rating() %}

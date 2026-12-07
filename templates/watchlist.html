@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% import "_watchlist.html" as watchlist %}
 {% import "_favorite.html" as favorite %}
+{% import "_watch.html" as watch %}
 {% block title %}{{ self.label() }} · credits{% endblock %}
 {% block content %}
 <section class="watchlist" aria-labelledby="watchlist-heading">
   <h1 id="watchlist-heading">{{ self.label() }}</h1>
   {% if favorited.is_none() %}<p class="muted" role="status">Favorites couldn't be read. Please reload to try again.</p>{% endif %}
+  {% if watched.is_none() %}<p class="muted" role="status">Watched marks couldn't be read. Please reload to try again.</p>{% endif %}
   {% if w.titles.is_empty() && tag.is_none() %}
   {% if favorites %}
   <p class="hint">No favorites yet. Use the heart button on any movie or TV show, or beside a title in a person's filmography or your To watch list, and it will be listed here.</p>
@@ -73,6 +75,7 @@
       {%- endif %}
       {%- if !favorites %}{% call watchlist::sources(e.kind.slug(), e.id, e.title, e.sources.as_slice(), back, false) %}{% endcall %}{% endif %}</span>
       <div class="title-actions">
+      {% call watch::indicator(self.progress(e)) %}{% endcall %}
       {% call watchlist::toggle(e.kind.slug(), e.id, e.title, self.is_listed(e), crate::web::watchlist_toggle_id(e), back, "", favorites) %}{% endcall %}
       {% call favorite::toggle(e.kind.slug(), e.id, e.title, self.is_favorite(e), crate::web::favorite_toggle_id(e), back, "", !favorites) %}{% endcall %}
       </div>

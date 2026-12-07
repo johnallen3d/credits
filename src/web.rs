@@ -9,7 +9,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoResponses, OpenApi, ToSchema};
@@ -23,8 +23,9 @@ use crate::model::{
     KindFilter, MediaKind, Metadata, MovieWatched, MovieWithMarks, PersonDetail, RecentKind,
     RecentView, RecentViews, ReleaseFilter, ReleaseList, ReleasesDetail, SearchHit, SeasonDetail,
     SeasonWithWatched, ServicesDetail, ServicesFilter, SourceFilter, TitleCredits, TitleDetail,
-    TitleMarksUpdate, TvWithWatched, WatchTarget, Watched, WatchedList, WatchedMarks, WatchedSort,
-    WatchedSource, WatchedTitle, WatchlistDetail, WatchlistSort, encode_query_value, title_path,
+    TitleMarksUpdate, TvWithWatched, WatchProgress, WatchTarget, Watched, WatchedList,
+    WatchedMarks, WatchedSort, WatchedSource, WatchedTitle, WatchlistDetail, WatchlistSort,
+    encode_query_value, title_path,
 };
 use crate::playback::{App, Kind, LiveStatus, PlaybackDetail};
 
@@ -380,10 +381,12 @@ struct ResultsPartial {
 }
 
 /// Which titles are on the To watch and Favorites lists, for toggles on
-/// search results. `favorited` is `None` when Favorites couldn't be read.
+/// search results, and how much of each is watched. `favorited` and
+/// `watched` are `None` when they couldn't be read.
 struct SavedTitles {
     listed: HashSet<(MediaKind, u64)>,
     favorited: Option<HashSet<(MediaKind, u64)>>,
+    watched: Option<WatchedTitles>,
 }
 
 impl SavedTitles {
@@ -395,6 +398,10 @@ impl SavedTitles {
         self.favorited
             .as_ref()
             .map(|titles| titles.contains(&(*kind, *id)))
+    }
+
+    fn progress(&self, kind: &MediaKind, id: &u64) -> Option<WatchProgress> {
+        watch_progress(self.watched.as_ref(), *kind, *id)
     }
 
     /// The search for `query`, scrolled to the toggle `id`.
@@ -458,6 +465,8 @@ struct PersonPage {
     /// Titles on the "To watch" list.
     listed: HashSet<(MediaKind, u64)>,
     favorited: Option<HashSet<(MediaKind, u64)>>,
+    /// `None` when watched marks couldn't be read.
+    watched: Option<WatchedTitles>,
 }
 
 /// A person page's ratings, swapped into the page once they've loaded.
@@ -481,6 +490,7 @@ impl PersonPage {
         dept: Option<&str>,
         listed: HashSet<(MediaKind, u64)>,
         favorited: Option<HashSet<(MediaKind, u64)>>,
+        watched: Option<WatchedTitles>,
     ) -> Self {
         let groups: Vec<FilmographyGroup> = p
             .filmography
@@ -506,6 +516,7 @@ impl PersonPage {
             tab,
             listed,
             favorited,
+            watched,
         }
     }
 
@@ -517,6 +528,10 @@ impl PersonPage {
         self.favorited
             .as_ref()
             .map(|titles| titles.contains(&(e.kind, e.id)))
+    }
+
+    fn progress(&self, e: &FilmographyEntry) -> Option<WatchProgress> {
+        watch_progress(self.watched.as_ref(), e.kind, e.id)
     }
 
     fn favorite_back_to(&self, e: &FilmographyEntry) -> String {
@@ -606,6 +621,8 @@ struct WatchlistPage {
     favorites: bool,
     listed: HashSet<(MediaKind, u64)>,
     favorited: Option<HashSet<(MediaKind, u64)>>,
+    /// `None` when watched marks couldn't be read.
+    watched: Option<WatchedTitles>,
     /// To watch only: source tags used before, to pick from.
     known_sources: Vec<String>,
     /// To watch only: the source tag every title shown carries.
@@ -622,6 +639,7 @@ impl WatchlistPage {
         favorites: bool,
         listed: HashSet<(MediaKind, u64)>,
         favorited: Option<HashSet<(MediaKind, u64)>>,
+        watched: Option<WatchedTitles>,
     ) -> Self {
         // Without chosen services there's nothing to filter by.
         let services = if w.services.as_ref().is_some_and(|s| s.state.is_chosen()) {
@@ -649,6 +667,7 @@ impl WatchlistPage {
             favorites,
             listed,
             favorited,
+            watched,
             known_sources: Vec::new(),
             tag: None,
         }
@@ -670,6 +689,10 @@ impl WatchlistPage {
         self.favorited
             .as_ref()
             .map(|titles| titles.contains(&(e.kind, e.id)))
+    }
+
+    fn progress(&self, e: &FilmographyEntry) -> Option<WatchProgress> {
+        watch_progress(self.watched.as_ref(), e.kind, e.id)
     }
 
     /// Titles matching `kind`, `services` and `release`.
@@ -941,6 +964,19 @@ fn full_size(url: &str) -> String {
     format!("{base}/original/{file}")
 }
 
+/// How much of each marked title is watched.
+type WatchedTitles = HashMap<(MediaKind, u64), WatchProgress>;
+
+/// A title's progress for its row's indicator; nothing if it's unwatched or
+/// the marks couldn't be read (the page says so).
+fn watch_progress(
+    watched: Option<&WatchedTitles>,
+    kind: MediaKind,
+    id: u64,
+) -> Option<WatchProgress> {
+    watched?.get(&(kind, id)).copied()
+}
+
 /// Unknown state disables hearts instead of offering a misleading toggle.
 async fn favorite_titles(catalog: &Catalog) -> Option<HashSet<(MediaKind, u64)>> {
     match catalog.favorite_titles().await {
@@ -1081,10 +1117,12 @@ async fn search_page(
         Results::Hits(hits) if hits.iter().any(|h| h.title().is_some()) => SavedTitles {
             listed: catalog.watchlist_titles().await,
             favorited: favorite_titles(&catalog).await,
+            watched: catalog.watch_progress().await,
         },
         _ => SavedTitles {
             listed: HashSet::new(),
             favorited: Some(HashSet::new()),
+            watched: Some(HashMap::new()),
         },
     };
     let body = if is_htmx_fragment(&headers) {
@@ -1362,6 +1400,10 @@ async fn person_template<T: Template>(
         Err(_) => HashSet::new(),
     };
     let favorited = favorite_titles(catalog).await;
+    let watched = match &result {
+        Ok(_) => catalog.watch_progress().await,
+        Err(_) => Some(HashMap::new()),
+    };
     page(
         result.map(|p| {
             let kind = KindFilter::from_query(params.kind.as_deref());
@@ -1371,6 +1413,7 @@ async fn person_template<T: Template>(
                 params.dept.as_deref(),
                 listed,
                 favorited,
+                watched,
             ))
         }),
         not_found_person,
@@ -1513,11 +1556,13 @@ async fn watchlist_page(
         Ok(w) => {
             let listed = catalog.watchlist_titles().await;
             let favorited = favorite_titles(&catalog).await;
+            let watched = catalog.watch_progress().await;
             let tag = params.tag(favorites);
             let mut w = w;
             w.titles.retain(|e| has_tag(e, tag.as_deref()));
-            let mut page =
-                WatchlistPage::new(w, kind, services, release, favorites, listed, favorited);
+            let mut page = WatchlistPage::new(
+                w, kind, services, release, favorites, listed, favorited, watched,
+            );
             if !favorites {
                 page.known_sources = known_sources(&catalog).await;
             }

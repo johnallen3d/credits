@@ -1,5 +1,6 @@
 {% import "_watchlist.html" as watchlist %}
 {% import "_favorite.html" as favorite %}
+{% import "_watch.html" as watch %}
 {% match results %}
 {% when Results::Idle(recent) %}
 {% if recent.is_empty() %}
@@ -27,6 +28,7 @@
 {% when Results::Failed(message) %}
 <div class="error" role="alert"><strong>Search failed.</strong> {{ message }}</div>
 {% when Results::Hits(hits) %}
+{% if saved.watched.is_none() %}<p class="muted" role="status">Watched marks couldn't be read. Please reload to try again.</p>{% endif %}
 <ul class="results">
   {% for hit in hits %}
   {% let title_hit = hit.title() %}
@@ -47,6 +49,7 @@
     {% let watchlist_id = crate::web::title_toggle_id("watchlist", media, t.id) %}
     {% let favorite_id = crate::web::title_toggle_id("favorite", media, t.id) %}
     <div class="title-actions">
+    {% call watch::indicator(saved.progress(media, t.id)) %}{% endcall %}
     {% call watchlist::toggle(media.slug(), t.id, t.title, saved.is_listed(media, t.id), watchlist_id, saved.back(query, watchlist_id), "", true) %}{% endcall %}
     {% call favorite::toggle(media.slug(), t.id, t.title, saved.is_favorite(media, t.id), favorite_id, saved.back(query, favorite_id), "", true) %}{% endcall %}
     </div>

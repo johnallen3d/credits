@@ -22,10 +22,10 @@ use crate::model::{
     RecentKind, RecentView, ReleaseDate, ReleaseEntry, ReleaseKind, ReleaseList, ReleaseStatus,
     Releases, ReleasesDetail, SearchHit, SeasonDetail, SeasonSummary, Service, ServiceGroup,
     ServiceOption, ServicesDetail, ServicesState, ShowProgress, SortRatings, TitleCredits,
-    TitleDetail, TitleHit, TitleMarks, UnavailableReason, WatchProvider, WatchTarget, Watched,
-    WatchedList, WatchedMarks, WatchedSort, WatchedSource, WatchedTitle, WatchlistDetail,
-    WatchlistSort, WhereToWatch, WhereToWatchState, hide_cast_episode_counts, local_today,
-    showtimes_url,
+    TitleDetail, TitleHit, TitleMarks, UnavailableReason, WatchProgress, WatchProvider,
+    WatchTarget, Watched, WatchedList, WatchedMarks, WatchedSort, WatchedSource, WatchedTitle,
+    WatchlistDetail, WatchlistSort, WhereToWatch, WhereToWatchState, hide_cast_episode_counts,
+    local_today, showtimes_url,
 };
 use crate::omdb::OmdbClient;
 use crate::playback::{
@@ -428,6 +428,30 @@ impl Catalog {
             .await
             .inspect_err(|e| tracing::warn!(error = %e, "reading watched shows failed"))
             .ok()
+    }
+
+    /// How much of every marked movie and show is watched; `None` if the
+    /// marks can't be read, so titles aren't passed off as unwatched.
+    pub async fn watch_progress(&self) -> Option<HashMap<(MediaKind, u64), WatchProgress>> {
+        let records = self
+            .watched
+            .all()
+            .await
+            .inspect_err(|e| tracing::warn!(error = %e, "reading watched marks failed"))
+            .ok()?;
+        Some(
+            records
+                .into_iter()
+                .map(|r| {
+                    let progress = if r.kind == MediaKind::Movie || r.show {
+                        WatchProgress::Watched
+                    } else {
+                        WatchProgress::Partial
+                    };
+                    ((r.kind, r.id), progress)
+                })
+                .collect(),
+        )
     }
 
     async fn read_watched(&self, tv_id: u64) -> Option<Watched> {
