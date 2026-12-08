@@ -11,7 +11,9 @@
 //! Only Infuse (show, season and episode are in the title; any other title is
 //! taken to be a movie's) and Apple's TV app (an episode's content ID ends in
 //! the season and episode, or a block of seasons numbered straight through;
-//! other feature-length videos are movies) are understood.
+//! other feature-length videos are movies) and YouTube (feature-length
+//! videos bought or rented from YouTube Movies & TV, which it names as the
+//! artist, are movies) are understood.
 
 pub mod home_assistant;
 mod live;
@@ -39,6 +41,10 @@ pub struct PlaybackEvent {
     pub app_name: Option<String>,
     pub title: Option<String>,
     pub content_id: Option<String>,
+    /// YouTube names a video's channel here, or "YouTube Movies & TV" for
+    /// a movie bought or rented there.
+    #[serde(default)]
+    pub artist: Option<String>,
     /// Seconds.
     pub duration: Option<u32>,
     /// Seconds into the episode at `position_at`. Only the live feed has it;
@@ -56,6 +62,8 @@ pub enum App {
     Infuse,
     /// Apple's TV app.
     Tv,
+    /// Movies bought or rented from YouTube Movies & TV.
+    Youtube,
 }
 
 impl App {
@@ -63,6 +71,7 @@ impl App {
         match self {
             App::Infuse => "infuse",
             App::Tv => "tv",
+            App::Youtube => "youtube",
         }
     }
 
@@ -70,6 +79,7 @@ impl App {
         match id {
             "infuse" => Some(App::Infuse),
             "tv" => Some(App::Tv),
+            "youtube" => Some(App::Youtube),
             _ => None,
         }
     }
@@ -78,6 +88,7 @@ impl App {
         match self {
             App::Infuse => "Infuse",
             App::Tv => "TV app",
+            App::Youtube => "YouTube",
         }
     }
 }
@@ -123,7 +134,8 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub app: App,
-    /// The app's own key for it: Infuse's title, the TV app's content ID.
+    /// The app's own key for it: Infuse's and YouTube's title, the TV app's
+    /// content ID.
     pub key: String,
     pub kind: Kind,
     /// `show_title` normalized, for matching it to a TMDB show or movie.
@@ -152,7 +164,11 @@ pub enum Parsed {
 
 const INFUSE_ID: &str = "com.firecore.infuse";
 const TV_ID: &str = "com.apple.TVWatchList";
-/// The shortest video from the TV app taken to be a movie: 40 minutes, the
+const YOUTUBE_ID: &str = "com.google.ios.youtube";
+/// The artist YouTube reports for movies (and their trailers) bought or
+/// rented from it; ordinary videos have their channel's name.
+const YOUTUBE_MOVIES: &str = "YouTube Movies & TV";
+/// The shortest video from the TV app or YouTube taken to be a movie: 40 minutes, the
 /// Academy's line between a short and a feature.
 pub(crate) const TV_MOVIE_SECONDS: u32 = 40 * 60;
 
@@ -187,6 +203,20 @@ pub fn parse(event: &PlaybackEvent) -> Parsed {
                     })
                 }
                 _ => Parsed::Other("TV app (not a TV episode or movie)".to_owned()),
+            }
+        }
+        // Shorter videos are trailers, which come first with the same artist.
+        Some(YOUTUBE_ID)
+            if event.artist.as_deref().map(str::trim) == Some(YOUTUBE_MOVIES)
+                && event.duration.is_some_and(|d| d >= TV_MOVIE_SECONDS) =>
+        {
+            if title.is_empty() {
+                Parsed::Untitled(App::Youtube)
+            } else {
+                Parsed::Item(Item {
+                    kind: Kind::Movie,
+                    ..item(App::Youtube, title, movie_title(title).0, title, 0, 0)
+                })
             }
         }
         _ => match event.app_name.as_deref().map(str::trim) {
@@ -470,7 +500,7 @@ pub fn accumulate(
 fn naming(row: &PlaybackEvent, item: &Item) -> PlaybackEvent {
     let mut row = row.clone();
     row.title = Some(match item.app {
-        App::Infuse => item.key.clone(),
+        App::Infuse | App::Youtube => item.key.clone(),
         App::Tv => item.title.clone(),
     });
     if item.app == App::Tv {
@@ -777,6 +807,7 @@ mod tests {
             app_name: Some("Infuse".to_owned()),
             title: Some(title.to_owned()),
             content_id: None,
+            artist: None,
             duration,
             position: None,
             position_at: None,
@@ -791,6 +822,7 @@ mod tests {
             app_name: Some("TV".to_owned()),
             title: Some("Widow’s Bay".to_owned()),
             content_id: Some(content_id.to_owned()),
+            artist: None,
             duration: Some(duration),
             position: None,
             position_at: None,
@@ -805,6 +837,7 @@ mod tests {
             app_name: Some(app_name.to_owned()),
             title: Some("Something".to_owned()),
             content_id: None,
+            artist: None,
             duration: Some(600),
             position: None,
             position_at: None,
@@ -898,6 +931,44 @@ mod tests {
         assert_eq!(parse(&idle), Parsed::Untitled(App::Tv));
     }
 
+    fn youtube(title: &str, artist: &str, duration: u32) -> PlaybackEvent {
+        PlaybackEvent {
+            app_id: Some(YOUTUBE_ID.to_owned()),
+            app_name: Some("YouTube".to_owned()),
+            title: Some(title.to_owned()),
+            artist: Some(artist.to_owned()),
+            duration: Some(duration),
+            ..other(0, true, "", "")
+        }
+    }
+
+    #[test]
+    fn youtube_movies_and_tv_features_are_movies() {
+        // Played on Dec 7, after its 147-second trailer.
+        let Parsed::Item(movie) = parse(&youtube("Mean Girls", YOUTUBE_MOVIES, 5811)) else {
+            panic!("not a movie");
+        };
+        assert_eq!(movie.app, App::Youtube);
+        assert_eq!(movie.kind, Kind::Movie);
+        assert_eq!(
+            (movie.key.as_str(), movie.show_key.as_str()),
+            ("Mean Girls", "mean girls")
+        );
+        assert_eq!(
+            parse(&youtube("", YOUTUBE_MOVIES, 5811)),
+            Parsed::Untitled(App::Youtube)
+        );
+        let youtube_other = Parsed::Other("YouTube".to_owned());
+        assert_eq!(
+            parse(&youtube("Mean Girls", YOUTUBE_MOVIES, 147)),
+            youtube_other
+        );
+        assert_eq!(
+            parse(&youtube("A long video", "Some Channel", 5811)),
+            youtube_other
+        );
+    }
+
     #[test]
     fn other_feature_length_tv_app_videos_are_movies() {
         // Played on Oct 21.
@@ -950,6 +1021,7 @@ mod tests {
             app_name: None,
             title: None,
             content_id: None,
+            artist: None,
             duration: None,
             position: None,
             position_at: None,

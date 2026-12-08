@@ -728,7 +728,7 @@ struct SyncStatus: Decodable {
 
 /// A show whose episodes, or a movie, wait for its TMDB show or movie to be picked.
 struct PendingShow: Decodable, Hashable {
-    /// `infuse` or `tv`.
+    /// `infuse`, `tv` or `youtube`.
     let app: String
     /// `.episode` for a show, or `.movie`.
     let kind: Kind
@@ -820,11 +820,12 @@ struct OtherApp: Decodable, Hashable {
     }
 }
 
-/// Infuse or Apple's TV app, as the web names them.
+/// Infuse, Apple's TV app or YouTube, as the web names them.
 func appLabel(_ app: String) -> String {
     switch app {
     case "infuse": return "Infuse"
     case "tv": return "TV app"
+    case "youtube": return "YouTube"
     default: return app
     }
 }

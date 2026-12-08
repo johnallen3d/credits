@@ -2242,7 +2242,7 @@ fn yearDays(yoe: number, m: number, d: number): number = yoe * 365 + floor(yoe /
 fn part(s: string, from: number, to: number): number = numberOf(s.slice(from, to))
 // An RFC 3339 instant in UTC ("2026-11-16T14:46:31.03Z"), as epoch milliseconds.
 fn instant(s: string): number = (civilDays(part(s, 0, 4), part(s, 5, 7), part(s, 8, 10)) * 86400 + part(s, 11, 13) * 3600 + part(s, 14, 16) * 60 + part(s, 17, 19)) * 1000
-fn appName(a: string): string = a == "infuse" ? "Infuse" : "TV app"
+fn appName(a: string): string = a == "infuse" ? "Infuse" : a == "youtube" ? "YouTube" : "TV app"
 fn noun(k: string): string = k == "movie" ? "movie" : "show"
 fn played(d: Detection): string = d.kind == "movie" ? d.title : `${d.show_title} S${d.season} E${d.episode}`
 fn statusName(s: string): string = s == "watching" ? "Watching" : s == "marked" ? "Marked watched" : s == "needs_confirmation" ? "Needs confirmation" : s == "no_match" ? "No TMDB match" : "Ignored"

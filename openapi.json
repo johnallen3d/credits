@@ -2159,7 +2159,8 @@
         "description": "Apps whose titles say which episode is playing.",
         "enum": [
           "infuse",
-          "tv"
+          "tv",
+          "youtube"
         ]
       },
       "Availability": {

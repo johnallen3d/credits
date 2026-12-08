@@ -105,6 +105,7 @@ struct Attributes {
     app_name: Option<String>,
     media_title: Option<String>,
     media_content_id: Option<String>,
+    media_artist: Option<String>,
     media_duration: Option<f64>,
     /// Live state only.
     media_position: Option<f64>,
@@ -121,6 +122,7 @@ impl From<StateRow> for PlaybackEvent {
             app_name: a.app_name,
             title: a.media_title.filter(|t| !t.trim().is_empty()),
             content_id: a.media_content_id.filter(|c| !c.is_empty()),
+            artist: a.media_artist.filter(|c| !c.trim().is_empty()),
             duration: a
                 .media_duration
                 .filter(|d| d.is_finite() && *d > 0.0)
@@ -165,6 +167,7 @@ mod tests {
                 app_name: Some("TV".to_owned()),
                 title: Some("Widow’s Bay".to_owned()),
                 content_id: Some("A0178901003".to_owned()),
+                artist: None,
                 duration: Some(2461),
                 position: None,
                 position_at: None,
