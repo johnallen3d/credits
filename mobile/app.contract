@@ -1522,13 +1522,15 @@ component SeasonScreen
               match s.previous
                 case some(p)
                   link href=path("season", id, `${p.number}`) testId="previous-season" background-color="surface.card"
-                    image "symbol:back" color="text.muted"
-                    text p.name flex=1
+                    text "Previous Season" flex=1
+                    text p.name color="text.muted" testId="previous-season-name"
+                    image "symbol:forward-chevron" color="text.muted"
                 case none
               match s.next
                 case some(x)
                   link href=path("season", id, `${x.number}`) testId="next-season" background-color="surface.card"
-                    text x.name flex=1
+                    text "Next Season" flex=1
+                    text x.name color="text.muted" testId="next-season-name"
                     image "symbol:forward-chevron" color="text.muted"
                 case none
           section
@@ -2009,13 +2011,15 @@ component EpisodeScreen
               match ep.previous
                 case some(p)
                   link href=path("episode", id, n, `${p}`) testId="previous" background-color="surface.card"
-                    image "symbol:back" color="text.muted"
-                    text `Episode ${p}` flex=1
+                    text "Previous Episode" flex=1
+                    text `Episode ${p}` color="text.muted"
+                    image "symbol:forward-chevron" color="text.muted"
                 case none
               match ep.next
                 case some(x)
                   link href=path("episode", id, n, `${x}`) testId="next" background-color="surface.card"
-                    text `Episode ${x}` flex=1
+                    text "Next Episode" flex=1
+                    text `Episode ${x}` color="text.muted"
                     image "symbol:forward-chevron" color="text.muted"
                 case none
           section
