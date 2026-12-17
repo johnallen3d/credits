@@ -93,7 +93,7 @@ description = "Auto-bump CFBundleVersion, archive the Exact iOS build, and uploa
 dir = "mobile"
 tools = { bun = "1.4.2", rust = "1.99.1" }
 env = { EXACT = "{{config_root}}/mobile/.exact-sdk", EXACT_FEEDBACK = "0", DEVELOPMENT_TEAM = "{{vars.ios_team}}", EXACT_VERSION = "{{vars.ios_version}}", EXACT_NON_EXEMPT_ENCRYPTION = "false" }
-run = "bun tools/testflight.ts"
+run = "doppler run --no-read-env --no-check-version --project credits --config prd --only-secrets ASC_KEY_ID,ASC_ISSUER_ID,ASC_PRIVATE_KEY -- bun tools/testflight.ts"
 
 [tasks."mobile:testflight:schedule"]
 description = "Install the macOS LaunchAgent that re-uploads to Internal TestFlight every 60 days"

@@ -59,7 +59,8 @@ function usage(): string {
     '  -h, --help            Show this help',
     '',
     'Authentication (in priority order):',
-    '  1. ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH (or EXACT_ASC_KEY_ID / EXACT_ASC_ISSUER_ID)',
+    '  1. ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH (or EXACT_ASC_KEY_ID / EXACT_ASC_ISSUER_ID),',
+    '     or ASC_PRIVATE_KEY (key contents; Doppler credits/prd via mobile:testflight)',
     '  2. ~/.appstoreconnect/credits-testflight.json ({ keyId, issuerId, keyPath? })',
     '     Key file searched in ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8',
   ].join('\n');
@@ -198,6 +199,19 @@ function resolveAscConfig(): AscConfig {
   }
 
   const explicitKeyPath = process.env.ASC_KEY_PATH?.trim() || fileCfg.keyPath?.trim();
+  const keyContents = process.env.ASC_PRIVATE_KEY?.trim();
+  if (keyContents && !process.env.ASC_KEY_PATH?.trim()) {
+    // Key supplied via env (Doppler): write it to a private temp dir, removed on exit/signal.
+    const keyDir = mkdtempSync(join(tmpdir(), 'credits-asc-key-'));
+    const cleanup = () => rmSync(keyDir, { recursive: true, force: true });
+    process.on('exit', cleanup);
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+      process.on(sig, () => process.exit(1));
+    }
+    const envKeyPath = join(keyDir, `AuthKey_${keyId}.p8`);
+    writeFileSync(envKeyPath, `${keyContents}\n`, { mode: 0o600 });
+    return { keyId, issuerId, keyPath: envKeyPath };
+  }
   const candidates = [
     ...(explicitKeyPath ? [resolve(explicitKeyPath)] : []),
     ...(process.env.API_PRIVATE_KEYS_DIR ? [join(process.env.API_PRIVATE_KEYS_DIR, `AuthKey_${keyId}.p8`)] : []),
